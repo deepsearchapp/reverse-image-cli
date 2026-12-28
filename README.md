@@ -1,10 +1,10 @@
+![Reverse Image CLI: a lighthouse puzzle with one piece taken out](art/cover.jpg)
+
 # Reverse Image CLI
 
 Given a crop and a handful of possible sources, which image contains it? Reverse Image CLI aligns the crop with each candidate, checks the pixels, and draws its outline on the best match. Run it on local files or supply a landmark name to check photos from Wikimedia Commons.
 
 Free to run. No API keys. The query image stays local.
-
-![Fictional lighthouse crop at left and its position in the wider print at right](https://github.com/deepsearchapp/reverse-image-cli/releases/download/v1.0.0/reverse-image-cli.png)
 
 ## Try a case
 
@@ -23,6 +23,8 @@ reverse-image demo --json
 On Windows use `py -m venv .venv` and `.venv\Scripts\Activate.ps1` in PowerShell. You can also install the wheel from [Releases](https://github.com/deepsearchapp/reverse-image-cli/releases/tag/v1.0.0) with pip. Use `python -m reverse_image` in place of `reverse-image` if needed.
 
 The demo draws two fictional harbor prints, cuts 504 × 420 pixels from one, resizes to 378 × 315 and saves the crop in memory as a JPEG. Both pictures have a lighthouse. Look for `west.png` with `visual_overlap` and `east.png` with `inconclusive`. Open lighthouse.png to inspect the outline. Use a fresh filename each time.
+
+![lighthouse.png from the demo: the crop at left, and its outline on the full print at right](art/demo.jpg)
 
 ## Check your own sources
 
