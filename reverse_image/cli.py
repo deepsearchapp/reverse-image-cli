@@ -2,6 +2,7 @@
 import argparse
 import json
 import sys
+from importlib.metadata import version
 from pathlib import Path
 from urllib.error import HTTPError
 
@@ -93,6 +94,7 @@ class Parser(argparse.ArgumentParser):
 
 def parse(argv):
     parser = Parser(prog="reverse-image", description="Compare an image with candidate sources.")
+    parser.add_argument("--version", action="version", version=version("reverse-image-cli"))
     sub = parser.add_subparsers(dest="command", required=True)
     for name, description in [("demo", "Compare a fictional cropped travel print offline"),
                               ("compare", "Compare local files offline"),
