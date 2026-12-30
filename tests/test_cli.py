@@ -1,6 +1,7 @@
 import io
 import json
 from contextlib import redirect_stdout
+from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -35,6 +36,13 @@ class Cases(TestCase):
         self.assertEqual(report["schemaVersion"], 1)
         self.assertEqual(result, code, report)
         return report
+
+    def test_version(self):
+        out = io.StringIO()
+        with redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+            cli.main(["--version"])
+        self.assertEqual(stop.exception.code, 0)
+        self.assertEqual(out.getvalue().strip(), version("reverse-image-cli"))
 
     def test_demo_offline(self):
         with patch.object(commons, "fetch", side_effect=AssertionError):
