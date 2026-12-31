@@ -2,6 +2,8 @@
 import json
 import time
 import re
+from http.client import HTTPException
+from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit, quote
 from urllib.request import build_opener, Request, HTTPRedirectHandler
 
@@ -17,11 +19,16 @@ class NoRedirect(HTTPRedirectHandler):
 
 def fetch(url, limit):
     request = Request(url, headers={"User-Agent": AGENT})
-    with build_opener(NoRedirect()).open(request, timeout=15) as response:
-        data = response.read(limit + 1)
-        if len(data) > limit:
-            raise ValueError("Response too large")
-        return data
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=15) as response:
+            data = response.read(limit + 1)
+    except HTTPError:
+        raise
+    except (OSError, HTTPException) as exc:
+        raise ValueError("Could not reach Wikimedia. Check the connection and try again") from exc
+    if len(data) > limit:
+        raise ValueError("Response too large")
+    return data
 
 
 def allowed(url):
