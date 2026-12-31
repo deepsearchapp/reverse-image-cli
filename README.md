@@ -32,7 +32,7 @@ The demo draws two fictional harbor prints, cuts 504 × 420 pixels from one, res
 reverse-image compare clipping.jpg poster.png postcard.jpg --proof comparison.png --json
 ```
 
-Put the smaller crop first, then 1–50 local reference files. The PNG shows the query, the top match, and short fingerprints for both. The command only writes it when a match passes and the destination does not exist. It never uploads files. Inputs are static JPEG, PNG or WebP, up to 16 MiB and 24 megapixels each, at least 32 pixels per side. Transparent areas are flattened on white. Use trusted files and keep the image libraries updated.
+Put the smaller crop first, then 1–50 local reference files. The PNG shows the query, the top match, and short fingerprints for both. The command only writes it when a match passes and the destination does not exist. It never uploads files. Inputs are static JPEG, PNG or WebP, up to 16 MiB and 25 megapixels each, at least 32 pixels per side. Transparent areas are flattened on white. Use trusted files and keep the image libraries updated.
 
 ## Test a landmark lead
 
@@ -69,7 +69,7 @@ Append `--json` to any command. Schema version 1 returns one object on stdout.
 | `overlap`, `correlation` | Shared fraction of query and grayscale agreement. Zero overlap and null correlation if alignment was skipped. Equal bytes short-circuit with both set to one. |
 | `footprint` | Projected query corners clockwise from top left in reference width/height units, possibly outside 0–1. Null for inconclusive. |
 | `references[]` | Catalog mode only. Source file link, thumbnail, fileVersionAt and licenseHint also accompany live comparison rows. |
-| `failures[]`, `proofWritten` | Skipped references and whether a new comparison PNG was written. Check status before using any output. |
+| `failures[]`, `proofWritten` | Skipped references with the reason, and whether a new comparison PNG was written. If it could not be written, `status` is error and `results` are still included. Check status before using any output. |
 
 ## Development
 

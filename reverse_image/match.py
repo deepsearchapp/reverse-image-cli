@@ -5,34 +5,57 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 MAX_BYTES = 16 * 1024 * 1024
-MAX_PIXELS = 24_000_000
+MAX_PIXELS = 25_000_000  # A 24 MP camera can store up to 24.5 million
+SIZE = "Expected at least 32 pixels per side and at most 25 MP"
 cv2.setNumThreads(1)
 
 
 def read_file(path):
     if not Path(path).is_file():
-        raise ValueError("Expected a regular file")
-    with open(path, "rb") as stream:
-        return stream.read(MAX_BYTES + 1)
+        raise ValueError("File not found, or not a regular file")
+    try:
+        with open(path, "rb") as stream:
+            return stream.read(MAX_BYTES + 1)
+    except OSError as exc:
+        raise ValueError(f"Could not read the file: {exc.strerror}") from exc
+
+
+def decode(data):
+    """Open the picture upright. A refusal says why, without the file's path."""
+    if len(data) > MAX_BYTES:
+        raise ValueError("Image exceeds 16 MiB")
+    try:
+        with Image.open(BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as src:
+            if src.width * src.height > MAX_PIXELS or min(src.size) < 32:
+                raise ValueError(SIZE)
+            # Phones and drones store a preview or depth map after the photo (MPO). It isn't animation.
+            if src.format != "MPO" and getattr(src, "is_animated", False):
+                raise ValueError("Only static images are supported")
+            image = ImageOps.exif_transpose(src)
+            if image.mode.startswith("I"):
+                # Pillow would clip 16-bit grayscale to white. Fit the values in use to 8 bits.
+                values = np.asarray(image, dtype=np.float32)
+                low, high = values.min(), values.max()
+                image = Image.fromarray(((values - low) * (255 / max(high - low, 1))).astype(np.uint8))
+            return image.convert("RGBA")
+    except UnidentifiedImageError as exc:
+        raise ValueError("Expected a JPEG, PNG or WebP image") from exc
+    except Image.DecompressionBombError as exc:
+        raise ValueError(SIZE) from exc
+    except (OSError, SyntaxError) as exc:
+        raise ValueError("The image is damaged or incomplete") from exc
 
 
 class Photo:
     def __init__(self, data):
-        if len(data) > MAX_BYTES:
-            raise ValueError("Image exceeds 16 MiB")
-        with Image.open(BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as src:
-            if src.width * src.height > MAX_PIXELS or min(src.size) < 32:
-                raise ValueError("Expected at least 32 pixels per side and at most 24 MP")
-            if getattr(src, "is_animated", False):
-                raise ValueError("Only static images are supported")
-            image = ImageOps.exif_transpose(src).convert("RGBA")
-            self.original = list(image.size)
-            image.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
-            self.rgb = Image.new("RGB", image.size, "white")
-            self.rgb.paste(image, mask=image.getchannel("A"))
+        image = decode(data)
+        self.original = list(image.size)
+        image.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
+        self.rgb = Image.new("RGB", image.size, "white")
+        self.rgb.paste(image, mask=image.getchannel("A"))
         self.digest = hashlib.sha256(data).hexdigest()
         self.gray = np.array(self.rgb.convert("L"))
         self.points, self.desc = cv2.SIFT_create(nfeatures=1800).detectAndCompute(self.gray, None)

@@ -16,6 +16,11 @@ def rank(row):
     return RANK[row["verdict"]], row["inliers"]
 
 
+def reason(exc):
+    # Our own errors are written to be read. Others could repeat a local path.
+    return str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+
+
 def inspect(data, candidates, load, proof):
     query = Photo(data)
     rows, failures = [], []
@@ -30,7 +35,7 @@ def inspect(data, candidates, load, proof):
             failures.append(dict(label=item["label"], error=f"HTTP {exc.code}"))
             continue
         except Exception as exc:
-            failures.append(dict(label=item["label"], error=type(exc).__name__))
+            failures.append(dict(label=item["label"], error=reason(exc)))
             continue
         rows.append(row)
         if best is None or rank(row) > rank(best[0]):
@@ -41,8 +46,11 @@ def inspect(data, candidates, load, proof):
     if best is None:
         report.update(status="error", error="No reference could be checked")
     elif proof and RANK[best[0]["verdict"]]:
-        evidence(query, best[1], best[0], proof)
-        report["proofWritten"] = True
+        try:
+            evidence(query, best[1], best[0], proof)
+            report["proofWritten"] = True
+        except OSError as exc:
+            report.update(status="error", error=f"Could not write the comparison PNG: {exc.strerror}")
     return report
 
 
@@ -76,9 +84,9 @@ def human(report):
         if "source" in row:
             print(" ", row["source"], "| file version", ascii(row["fileVersionAt"]))
     for error in report.get("failures", []):
-        print("Skipped", ascii(error["label"]), error["error"], file=sys.stderr)
+        print(f"Skipped {ascii(error['label'])}: {error['error']}", file=sys.stderr)
     if "error" in report:
-        print(report["error"], file=sys.stderr)
+        print(ascii(report["error"])[1:-1], file=sys.stderr)
     if report.get("moreAvailable"):
         print("Limited sample. More images may be available.")
     if report.get("proofWritten"):
@@ -117,10 +125,7 @@ def main(argv=None):
     try:
         report = run(parse(argv))
     except Exception as exc:
-        message = ascii(str(exc)) if isinstance(exc, ValueError) else type(exc).__name__
-        if isinstance(exc, HTTPError):
-            message = f"HTTP {exc.code}"
-        report = dict(status="error", error=message)
+        report = dict(status="error", error=f"HTTP {exc.code}" if isinstance(exc, HTTPError) else reason(exc))
     report["schemaVersion"] = 1
     if "--json" in argv:
         print(json.dumps(report, indent=2, allow_nan=False))

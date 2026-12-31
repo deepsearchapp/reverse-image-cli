@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 from PIL import Image
 
@@ -97,6 +97,45 @@ class Cases(TestCase):
         for data in (bytes(MAX_BYTES+1), demo.encode(Image.new("RGB", (20, 240)))):
             with self.assertRaises(ValueError):
                 Photo(data)
+
+    def test_phone_photo(self):
+        # Phones and drones keep a preview or depth map in the same JPEG file.
+        photo = io.BytesIO()
+        self.west.rgb.save(photo, format="MPO", save_all=True, append_images=[Image.new("RGB", (240, 160))])
+        self.assertEqual(compare(self.query, Photo(photo.getvalue()))["verdict"], "visual_overlap")
+        Photo(demo.encode(Image.new("L", (5712, 4284))))  # A 24 MP phone
+        with self.assertRaises(ValueError):
+            Photo(demo.encode(Image.new("L", (5001, 5000))))
+
+    def test_sixteen_bit_scan(self):
+        for scale in (257, 16):  # The full range, and 12-bit values in a 16-bit file
+            scan = Photo(demo.encode(Image.fromarray(self.west.gray.astype("uint16") * scale)))
+            self.assertEqual(compare(self.query, scan)["verdict"], "visual_overlap")
+
+    def test_skipped_references_say_why(self):
+        moving = io.BytesIO()
+        Image.new("RGB", (64, 64)).save(moving, format="WEBP", save_all=True, append_images=[Image.new("RGB", (64, 64), "red")])
+        files = {"old.gif": b"GIF89a", "cut.png": self.files["west.png"][:3000], "moving.webp": moving.getvalue(),
+                 "small.png": demo.encode(Image.new("RGB", (20, 240)))}
+        for name, data in files.items():
+            (self.root/name).write_bytes(data)
+        report = self.call("compare", self.path, self.path, *(self.root/name for name in [*files, "absent.png"]), code=1)
+        self.assertEqual([f["error"] for f in report["failures"]], [
+            "Expected a JPEG, PNG or WebP image", "The image is damaged or incomplete", "Only static images are supported",
+            "Expected at least 32 pixels per side and at most 25 MP", "File not found, or not a regular file"])
+        self.assertNotIn(str(self.root), json.dumps(report))
+
+    def test_results_survive_a_bad_proof_path(self):
+        report = self.call("demo", "--proof", self.root/"absent"/"proof.png", code=2)
+        self.assertEqual(report["results"][0]["verdict"], "visual_overlap")
+        self.assertFalse(report["proofWritten"])
+        self.assertIn("Could not write the comparison PNG", report["error"])
+        self.assertNotIn(str(self.root), json.dumps(report))
+
+    def test_no_connection(self):
+        with patch.object(commons, "build_opener") as opener:
+            opener.return_value.open.side_effect = URLError("no route")
+            self.assertIn("Could not reach Wikimedia", self.call("landmark", "Tower Bridge", code=2)["error"])
 
     def test_bad_input(self):
         self.path.write_bytes(b"bad image")
