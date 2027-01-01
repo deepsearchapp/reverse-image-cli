@@ -17,14 +17,25 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def refused(url, status):
+    reason = "a proxy blocked the request" if status == 403 else f"the proxy answered HTTP {status}"
+    return ValueError(f"Could not reach {urlsplit(url).netloc}: {reason}")
+
+
 def fetch(url, limit):
     request = Request(url, headers={"User-Agent": AGENT})
     try:
         with build_opener(NoRedirect()).open(request, timeout=15) as response:
             data = response.read(limit + 1)
-    except HTTPError:
+    except HTTPError as exc:
+        # Some proxies answer in place of a site that they block.
+        if exc.code == 403 and any(name in exc.headers for name in ("x-deny-reason", "x-proxy-error")):
+            raise refused(url, 403) from exc
         raise
     except (OSError, HTTPException) as exc:
+        status = re.search(r"Tunnel connection failed: (\d+)", str(exc))
+        if status:
+            raise refused(url, int(status[1])) from exc
         raise ValueError("Could not reach Wikimedia. Check the connection and try again") from exc
     if len(data) > limit:
         raise ValueError("Response too large")

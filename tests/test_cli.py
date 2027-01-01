@@ -1,11 +1,15 @@
 import io
 import json
+import os
 import sys
 import time
 from contextlib import redirect_stdout, suppress
+from email.message import Message
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
 from unittest import TestCase, skipIf
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
@@ -232,6 +236,32 @@ class Cases(TestCase):
         with patch.object(commons, "build_opener") as opener:
             opener.return_value.open.side_effect = URLError("no route")
             self.assertIn("Could not reach Wikimedia", self.call("landmark", "Tower Bridge", code=2)["error"])
+
+    def test_proxy_refuses_site(self):
+        class Proxy(BaseHTTPRequestHandler):
+            def do_CONNECT(self):
+                self.send_error(status)
+
+            def log_message(self, *args):
+                pass
+
+        proxy = HTTPServer(("127.0.0.1", 0), Proxy)
+        self.addCleanup(proxy.server_close)
+        self.addCleanup(proxy.shutdown)
+        Thread(target=proxy.serve_forever, daemon=True).start()
+        address = f"127.0.0.1:{proxy.server_port}"
+        with patch.dict(os.environ, https_proxy=address, HTTPS_PROXY=address, no_proxy="", NO_PROXY=""):
+            for status, reason in [(403, "a proxy blocked the request"), (502, "the proxy answered HTTP 502")]:
+                report = self.call("landmark", "Tower Bridge", code=2)
+                self.assertEqual(report["error"], f"Could not reach en.wikipedia.org: {reason}")
+
+    def test_proxy_answers_for_site(self):
+        headers = Message()
+        headers["X-Deny-Reason"] = "host_not_allowed"
+        for answer, error in [(headers, "Could not reach en.wikipedia.org: a proxy blocked the request"), (Message(), "HTTP 403")]:
+            with patch.object(commons, "build_opener") as opener:
+                opener.return_value.open.side_effect = HTTPError("test", 403, "Forbidden", answer, None)
+                self.assertEqual(self.call("landmark", "Tower Bridge", code=2)["error"], error)
 
     def test_bad_input(self):
         self.path.write_bytes(b"bad image")
