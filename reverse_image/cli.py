@@ -80,7 +80,8 @@ def human(report):
     for row in report.get("references", report.get("results", [])):
         print(ascii(row["label"]), row.get("verdict", "reference"))
         if "pairs" in row:
-            print(f"  {row['inliers']}/{row['pairs']} aligned points | correlation {row['correlation']}")
+            print(f"  {row['inliers']}/{row['pairs']} aligned points | correlation {row['correlation']}"
+                  f" | detail {row['detail']}" + (" | mirrored" if row["mirrored"] else ""))
         if "source" in row:
             print(" ", row["source"], "| file version", ascii(row["fileVersionAt"]))
     for error in report.get("failures", []):

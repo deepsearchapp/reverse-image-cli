@@ -1,5 +1,8 @@
 """Require both geometric consensus and independent pixel agreement."""
 import hashlib
+from collections import Counter
+from copy import copy
+from functools import cached_property
 from io import BytesIO
 from pathlib import Path
 
@@ -57,11 +60,35 @@ class Photo:
         self.rgb = Image.new("RGB", image.size, "white")
         self.rgb.paste(image, mask=image.getchannel("A"))
         self.digest = hashlib.sha256(data).hexdigest()
+        self.examine()
+
+    def examine(self):
         self.gray = np.array(self.rgb.convert("L"))
-        self.points, self.desc = cv2.SIFT_create(nfeatures=1800).detectAndCompute(self.gray, None)
+        self.points, self.desc = features(self.gray)
+
+    @cached_property
+    def mirrored(self):
+        other = copy(self)
+        other.rgb = ImageOps.mirror(self.rgb)
+        other.examine()
+        return other
 
     def info(self):
         return dict(sha256=self.digest, size=self.original, analysisSize=list(self.rgb.size))
+
+
+def features(gray):
+    """Up to 3,000 SIFT features from all parts of the picture. Text has the strongest and would crowd out a photo."""
+    points, desc = cv2.SIFT_create().detectAndCompute(gray, None)
+    height, width = gray.shape
+    ranked, seen = [], Counter()
+    for i in sorted(range(len(points)), key=lambda i: -points[i].response):
+        x, y = points[i].pt
+        cell = int(x * 8 / width), int(y * 8 / height)
+        ranked.append((seen[cell], len(ranked), i))
+        seen[cell] += 1
+    keep = [i for *_, i in sorted(ranked)[:3000]]
+    return [points[i] for i in keep], desc[keep] if keep else None
 
 
 def nearest(left, right):
@@ -69,72 +96,136 @@ def nearest(left, right):
     return {a.queryIdx: a.trainIdx for a, b in pairs if a.distance < 0.75 * b.distance}
 
 
-def agreement(query, ref, matrix):
-    # Sample the reference in query coordinates. Count only the shared field.
-    shape = query.rgb.size
+def pair(query, ref):
+    """Points that are each other's best match."""
+    if min(len(query.points), len(ref.points)) < 10:
+        return np.empty((2, 0, 2), np.float32)
+    forward = nearest(query.desc, ref.desc)
+    back = nearest(ref.desc[list(forward.values())], query.desc) if forward else {}
+    rows = [(query.points[i].pt, ref.points[j].pt)
+            for k, (i, j) in enumerate(forward.items()) if back.get(k) == i]
+    return np.float32(rows).reshape(-1, 2, 2).transpose(1, 0, 2).copy()
+
+
+def under(gray, matrix, size):
+    """Sample the reference in query coordinates, and mark the shared field."""
+    matrix = np.vstack([matrix, [0, 0, 1]])[:3]
     flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
-    aligned = cv2.warpAffine(ref.gray, matrix, shape, flags=flags)
-    mask = cv2.warpAffine(np.ones_like(ref.gray), matrix, shape, flags=flags).astype(bool)
-    overlap = float(mask.mean())
+    return (cv2.warpPerspective(gray, matrix, size, flags=flags),
+            cv2.warpPerspective(np.ones_like(gray), matrix, size, flags=flags).astype(bool))
+
+
+def agreement(query, ref, matrix):
+    aligned, shared = under(ref.gray, matrix, query.rgb.size)
+    overlap = float(shared.mean())
     if overlap < 0.15:
         return overlap, None
-    x, y = query.gray[mask], aligned[mask]
+    x, y = query.gray[shared], aligned[shared]
     if min(x.std(), y.std()) < 5:
         return overlap, None
     return overlap, float(np.corrcoef(x, y)[0, 1])
 
 
-def compare(query, ref):
-    result = dict(verdict="inconclusive", inliers=0, pairs=0, correlation=None,
-                  footprint=None, coverage=0, overlap=0)
-    if query.digest == ref.digest:
-        return dict(result, verdict="identical_bytes", correlation=1, overlap=1,
-                    footprint=[[0, 0], [1, 0], [1, 1], [0, 1]])
-    if min(len(query.points), len(ref.points)) < 10:
+def blur(gray, sigma):
+    return cv2.GaussianBlur(gray, (0, 0), sigma) if sigma else gray
+
+
+def matching_detail(query, ref, matrix, scale):
+    """The share of the detailed parts that agree, at the sharpness of the blurrier picture."""
+    left = blur(query.gray, 0.5 / scale if scale < 0.8 else 0)
+    aligned, shared = under(blur(ref.gray, scale / 2 if scale > 1.2 else 0), matrix, query.rgb.size)
+    height, width = shared.shape
+    window = int(min(max(15, max(width, height) / 40, 10 / scale), min(width, height) / 3)) | 1
+
+    def mean(values):
+        return cv2.boxFilter(values * shared, -1, (window, window)) / filled
+
+    filled = np.maximum(cv2.boxFilter(shared.astype(np.float32), -1, (window, window)), 1e-3)
+    best = 0
+    # A light blur on both sides hides compression noise. On one side, it makes up for a picture that is out of focus.
+    for soften in [(0, 0), (1, 1), (0, 2), (2, 0)]:
+        x, y = [blur(gray, sigma).astype(np.float32) for gray, sigma in zip((left, aligned), soften)]
+        mx, my = mean(x), mean(y)
+        vx, vy = mean(x * x) - mx * mx, mean(y * y) - my * my
+        detailed = shared & (filled > 0.6) & (np.minimum(vx, vy) > 40)
+        if detailed.sum() > 100:
+            alike = (mean(x * y) - mx * my)[detailed] >= 0.8 * np.sqrt((vx * vy)[detailed])
+            best = max(best, float(alike.mean()))
+    return best
+
+
+def fit(query, ref, src, dst, perspective):
+    """A crop only needs scale, turn and shift. A stretched picture or a photo of one needs perspective."""
+    result = dict(pairs=len(src))
+    if len(src) < 10:
         return result
-    forward = nearest(query.desc, ref.desc)
-    back = nearest(ref.desc, query.desc)
-    pairs = [(query.points[i].pt, ref.points[j].pt)
-             for i, j in forward.items() if back.get(j) == i]
-    result["pairs"] = len(pairs)
-    if len(pairs) < 10:
-        return result
-    src, dst = np.float32(pairs).transpose(1, 0, 2).copy()
-    matrix, mask = cv2.estimateAffinePartial2D(src, dst, method=cv2.RANSAC,
-                                             ransacReprojThreshold=3)
+    if perspective:
+        matrix, mask = cv2.findHomography(src, dst, cv2.RANSAC, 3)
+    else:
+        matrix, mask = cv2.estimateAffinePartial2D(src, dst, method=cv2.RANSAC, ransacReprojThreshold=3)
     if matrix is None or not np.isfinite(matrix).all():
         return result
-    inliers = int(mask.sum())
-    area = cv2.contourArea(cv2.convexHull(src[mask.ravel() == 1]))
-    coverage = area / query.gray.size
+    matrix = np.vstack([matrix, [0, 0, 1]])[:3]
+    aligned = src[mask.ravel() == 1]
+    inliers = len(aligned)
+    coverage = cv2.contourArea(cv2.convexHull(aligned)) / query.gray.size if inliers else 0
     result.update(inliers=inliers, coverage=round(coverage, 4))
-    if inliers < 10 or inliers / len(pairs) < 0.5 or coverage < 0.06:
+    if inliers < 10 or inliers / len(src) < 0.5 or coverage < 0.06:
+        return result
+    corners = np.array([[0, 0], [1, 0], [1, 1], [0, 1]]) * query.rgb.size
+    box = np.column_stack([corners, np.ones(4)]) @ matrix.T
+    depth = matrix[2] @ [*aligned.mean(axis=0), 1]
+    zoom = np.linalg.det(matrix) / depth ** 3
+    if zoom <= 0 or (box[:, 2] / depth).min() < 0.1:
         return result
     overlap, corr = agreement(query, ref, matrix)
-    result.update(overlap=round(overlap, 4),
-                  correlation=None if corr is None else round(corr, 4))
-    if corr is not None and corr >= 0.85:
-        corners = np.array([[0, 0], [1, 0], [1, 1], [0, 1]]) * query.rgb.size
-        box = (corners @ matrix[:, :2].T + matrix[:, 2]) / ref.rgb.size
-        result.update(verdict="visual_overlap", footprint=box.round(5).tolist())
+    result.update(overlap=round(overlap, 4), correlation=None if corr is None else round(corr, 4))
+    if corr is None:
+        return result
+    detail = matching_detail(query, ref, matrix, zoom ** 0.5)
+    result.update(detail=round(detail, 4))
+    if detail >= 0.8:
+        result.update(verdict="visual_overlap",
+                      footprint=(box[:, :2] / box[:, 2:] / ref.rgb.size).round(5).tolist())
     return result
+
+
+def compare(query, ref):
+    result = dict(verdict="inconclusive", inliers=0, pairs=0, correlation=None,
+                  footprint=None, coverage=0, overlap=0, detail=None, mirrored=False)
+    if query.digest == ref.digest:
+        return dict(result, verdict="identical_bytes", correlation=1, overlap=1, detail=1,
+                    footprint=[[0, 0], [1, 0], [1, 1], [0, 1]])
+    attempts = []
+    for mirrored in (False, True):
+        photo = query.mirrored if mirrored else query
+        src, dst = pair(photo, ref)
+        for perspective in (False, True):
+            attempts.append(dict(result, **fit(photo, ref, src, dst, perspective), mirrored=mirrored))
+            if attempts[-1]["verdict"] == "visual_overlap":
+                return attempts[-1]
+    return attempts[0]
 
 
 def evidence(query, ref, result, path):
     page = Image.new("RGB", (1400, 650), "#101d34")
     draw = ImageDraw.Draw(page)
-    for i, (photo, title) in enumerate([(query, "QUERY"), (ref, "REFERENCE")]):
+    corners = np.float32([[0, 0], [1, 0], [1, 1], [0, 1]])
+    footprint = np.float32(result["footprint"])
+    # Where the reference lies in the query, which shows the picture inside a screenshot.
+    within = cv2.perspectiveTransform(corners[None], cv2.getPerspectiveTransform(footprint, corners))[0]
+    sides = [(query.mirrored, "QUERY, MIRRORED", within) if result["mirrored"] else (query, "QUERY", within),
+             (ref, "REFERENCE", footprint)]
+    for i, (photo, title, outline) in enumerate(sides):
         x = 36 + 688 * i
         draw.text((x, 25), title, font_size=24, fill="white")
         img = ImageOps.contain(photo.rgb, (640, 475))
         origin = (x + (640 - img.width) // 2, 78 + (475 - img.height) // 2)
         page.paste(img, origin)
-        if i:
-            points = np.array(result["footprint"]) * img.size
-            layer = Image.new("RGBA", img.size)
-            ImageDraw.Draw(layer).line([tuple(p) for p in [*points, points[0]]],
-                                       fill="#28ffbf", width=5)
-            page.paste(layer, origin, layer)
+        layer = Image.new("RGBA", img.size)
+        points = [tuple(p) for p in (outline * img.size).tolist()]
+        ImageDraw.Draw(layer).line([*points, points[0]], fill="#28ffbf", width=5)
+        page.paste(layer, origin, layer)
         draw.text((x, 575), "SHA-256  " + photo.digest[:16], font_size=19, fill="#c0cffc")
     draw.text((36, 610), result["verdict"].replace("_", " ").upper(),
               font_size=23, fill="#28ffbf")

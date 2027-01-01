@@ -8,10 +8,12 @@ from unittest import TestCase
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from PIL import Image
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageOps
 
 from reverse_image import cli, commons, demo
-from reverse_image.match import Photo, compare, MAX_BYTES, agreement
+from reverse_image.match import Photo, compare, evidence, fit, MAX_BYTES, agreement
 
 
 class Cases(TestCase):
@@ -63,6 +65,75 @@ class Cases(TestCase):
     def test_rotation(self):
         rotated = self.query.rgb.transpose(Image.Transpose.ROTATE_90)
         self.assertEqual(compare(Photo(demo.encode(rotated)), self.west)["verdict"], "visual_overlap")
+
+    def test_mirrored(self):
+        crop = Photo(demo.encode(ImageOps.mirror(self.query.rgb)))
+        row = compare(crop, self.west)
+        self.assertEqual((row["verdict"], row["mirrored"]), ("visual_overlap", True))
+        for pair, expected in zip(row["footprint"], [(167, 61), (671, 61), (671, 481), (167, 481)]):
+            for n, value, scale in zip(pair, expected, (960, 640)):
+                self.assertAlmostEqual(n * scale, value, delta=3)
+        self.assertFalse(compare(self.query, self.west)["mirrored"])
+        out = self.root/"proof.png"
+        evidence(crop, self.west, row, out)
+        self.assertTrue(out.exists())
+
+    def test_stretched(self):
+        for width in (1040, 1280):
+            row = compare(Photo(demo.encode(self.west.rgb.resize((width, 640)))), self.west)
+            self.assertEqual(row["verdict"], "visual_overlap")
+            self.assertLess(np.abs(np.array(row["footprint"]) - [[0, 0], [1, 0], [1, 1], [0, 1]]).max(), 0.02)
+
+    def test_photo_of_a_print(self):
+        page = np.float32([[90, 60], [880, 20], [930, 600], [30, 540]])
+        matrix = cv2.getPerspectiveTransform(np.float32([[0, 0], [960, 0], [960, 640], [0, 640]]), page)
+        photo = Photo(demo.encode(Image.fromarray(cv2.warpPerspective(np.array(self.west.rgb), matrix, (960, 640)))))
+        self.assertEqual(compare(photo, self.west)["verdict"], "visual_overlap")
+        self.assertEqual(compare(photo, Photo(self.files["east.png"]))["verdict"], "inconclusive")
+
+    def test_screenshot(self):
+        # The letters have stronger features than the picture, and the app hides its lower edge.
+        screen = Image.new("RGB", (1080, 1920), "white")
+        screen.paste(self.west.rgb.resize((1080, 720)), (0, 300))
+        pen = ImageDraw.Draw(screen)
+        for y in [*range(20, 280, 28), *range(940, 1900, 28)]:
+            pen.text((20, y), "An old harbor print came up for sale today. " * 3, font_size=22, fill="black")
+        pen.rectangle((0, 940, 1080, 960), "white")
+        row = compare(Photo(demo.encode(screen)), self.west)
+        self.assertEqual(row["verdict"], "visual_overlap")
+        self.assertEqual(compare(Photo(demo.encode(screen)), Photo(self.files["east.png"]))["verdict"], "inconclusive")
+
+    def test_shared_title(self):
+        # Covers of one magazine share the title and differ below it.
+        covers = [demo.print_scene(seed) for seed in (7, 23)]
+        for cover in covers:
+            pen = ImageDraw.Draw(cover)
+            pen.rectangle((0, 0, 960, 130), "white")
+            pen.text((20, 5), "HARBOR WEEKLY", font_size=110, fill="black")
+        row = compare(*(Photo(demo.encode(cover)) for cover in covers))
+        self.assertGreater(row["inliers"], 20)
+        self.assertEqual(row["verdict"], "inconclusive")
+
+    def test_shared_brightness(self):
+        # A dark sky over light ground and the same signs, but nothing else in common.
+        def picture(seed):
+            noise = cv2.GaussianBlur(np.random.default_rng(seed).normal(0, 1, (640, 960)), (0, 0), 5)
+            ground = np.where(np.arange(640)[:, None] < 330, 60, 190) + noise / noise.std() * 15
+            image = Image.fromarray(ground.clip(0, 255).astype(np.uint8))
+            pen = ImageDraw.Draw(image)
+            for i, letter in enumerate("ABCDEFGHIJKL"):
+                pen.text((40 + 220 * (i % 4), 30 + 150 * (i // 4)), letter, font_size=70, fill=0 if i > 7 else 255)
+            return Photo(demo.encode(image))
+
+        row = compare(picture(1), picture(2))
+        self.assertGreater(row["correlation"], 0.9)
+        self.assertEqual(row["verdict"], "inconclusive")
+
+    def test_no_aligned_points(self):
+        # OpenCV can return a matrix that none of the points follow.
+        src = np.zeros((12, 2), np.float32)
+        with patch("reverse_image.match.cv2.findHomography", return_value=(np.eye(3), np.zeros((12, 1), np.uint8))):
+            self.assertEqual(fit(self.query, self.west, src, src, perspective=True)["inliers"], 0)
 
     def test_flat(self):
         flat = Photo(demo.encode(Image.new("RGB", (250, 250))))

@@ -32,7 +32,7 @@ The demo draws two fictional harbor prints, cuts 504 × 420 pixels from one, res
 reverse-image compare clipping.jpg poster.png postcard.jpg --proof comparison.png --json
 ```
 
-Put the smaller crop first, then 1–50 local reference files. The PNG shows the query, the top match, and short fingerprints for both. The command only writes it when a match passes and the destination does not exist. It never uploads files. Inputs are static JPEG, PNG or WebP, up to 16 MiB and 25 megapixels each, at least 32 pixels per side. Transparent areas are flattened on white. Use trusted files and keep the image libraries updated.
+Put the smaller crop first, then 1–50 local reference files. The first picture can also be a screenshot, a mirrored or stretched copy, or a photo of a print. The PNG shows the query, the top match, the outline of each in the other, and short fingerprints for both. The command only writes it when a match passes and the destination does not exist. It never uploads files. Inputs are static JPEG, PNG or WebP, up to 16 MiB and 25 megapixels each, at least 32 pixels per side. Transparent areas are flattened on white. Use trusted files and keep the image libraries updated.
 
 ## Test a landmark lead
 
@@ -50,14 +50,14 @@ Only this command uses the network at runtime. Wikimedia receives the title, pub
 ## Read the evidence
 
 - `identical_bytes` means equal SHA-256 digests of the input files. For Commons the file compared is the downloaded thumbnail.
-- `visual_overlap` means features align and grayscale pixels agree. Check the outline yourself. Different shots of a static scene or a shared template can align.
-- `inconclusive` leaves the question open. Small patches, flat graphics, heavy edits, mirrors, perspective changes and different camera angles can defeat alignment.
+- `visual_overlap` means features align and grayscale pixels agree. Check the outline yourself. Different shots of a static scene can align, and so can two items with the same printed picture, map or template.
+- `inconclusive` leaves the question open. Small patches, flat graphics, heavy edits and different camera angles can defeat alignment.
 
 This searches a bounded set of references. It cannot infer an unknown landmark, identify a person, search the whole web, or establish who created a picture, where it was taken or which copy came first. The Commons timestamp is for a file version. A license hint needs review on the file page.
 
 ### Method and JSON contract
 
-After EXIF orientation and downscaling the long edge to at most 1200 px, the matcher pairs SIFT descriptors in both directions with a 0.75 distance ratio. RANSAC estimates scale, rotation and translation with a 3 px tolerance. At least 10 inliers must account for at least half the pairs and span 6% of the query by convex hull. The aligned area must cover 15% of the query with sufficient contrast on both sides and reach 0.85 grayscale Pearson correlation. These are heuristic gates. Correlation measures pixel agreement, never a probability of provenance.
+After EXIF orientation and downscaling the long edge to at most 1200 px, the matcher takes up to 3,000 SIFT features from all parts of each picture and pairs their descriptors in both directions with a 0.75 distance ratio. RANSAC estimates scale, rotation and translation with a 3 px tolerance. If the pictures don't match that way, it tries perspective, then both again with the query mirrored. At least 10 inliers must account for at least half the pairs and span 6% of the query by convex hull. The aligned area must cover 15% of the query with sufficient contrast on both sides. In 80% of its detailed parts, the pixels around each point must agree (local correlation of 0.8) once both pictures have the same sharpness or a light blur. A brightness pattern that agrees overall, such as a light building under a dark sky, isn't enough. These are heuristic gates. They measure pixel agreement, never a probability of provenance.
 
 Append `--json` to any command. Schema version 1 returns one object on stdout.
 
@@ -66,8 +66,9 @@ Append `--json` to any command. Schema version 1 returns one object on stdout.
 | `status` | Exit 0 for complete, 1 for partial with skipped references, 2 for error including zero usable references. A complete comparison can be entirely inconclusive. |
 | `query`, `results[]` | Full SHA-256, oriented size and analysis size in width × height. Results rank equal bytes first, then visual overlap, then inconclusive, breaking ties by inlier count. Local index is zero-based in argument order. |
 | `pairs`, `inliers`, `coverage` | Mutual pairs, geometrically consistent pairs, and fraction of query spanned. Zero when skipped. |
-| `overlap`, `correlation` | Shared fraction of query and grayscale agreement. Zero overlap and null correlation if alignment was skipped. Equal bytes short-circuit with both set to one. |
-| `footprint` | Projected query corners clockwise from top left in reference width/height units, possibly outside 0–1. Null for inconclusive. |
+| `overlap`, `correlation`, `detail` | Shared fraction of query, grayscale agreement, and fraction of the detailed parts that agree. Zero overlap and null for the others if alignment was skipped. Equal bytes short-circuit with all set to one. |
+| `mirrored` | Whether the query matches after flipping it left to right. |
+| `footprint` | Projected corners of the query, flipped first if `mirrored`, clockwise from top left in reference width/height units, possibly outside 0–1. Null for inconclusive. |
 | `references[]` | Catalog mode only. Source file link, thumbnail, fileVersionAt and licenseHint also accompany live comparison rows. |
 | `failures[]`, `proofWritten` | Skipped references with the reason, and whether a new comparison PNG was written. If it could not be written, `status` is error and `results` are still included. Check status before using any output. |
 
