@@ -2,6 +2,7 @@
 import json
 import time
 import re
+from html import unescape
 from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit, quote
@@ -57,6 +58,15 @@ def thumbnail(url):
     return fetch(url, MAX_BYTES)
 
 
+def plain(value, limit=200):
+    """The visible text of a field that Commons writes in HTML. Lines and list entries are joined with semicolons."""
+    value = re.sub(r"<(\w+)[^<>]*display:\s*none[^<>]*>.*?</\1>", "", re.sub(r"\s+", " ", value), flags=re.I)
+    value = re.sub(r"<(?:br|/li|/p|/div|/tr|/dd)\b[^<>]*>", "\n", value, flags=re.I)
+    parts = [" ".join(unescape(part).split()) for part in re.sub(r"<[^<>]*>", "", value).split("\n")]
+    text = "; ".join(filter(None, parts))
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
 def catalog(title, limit):
     title = title.strip()
     if not 1 <= len(title) <= 180 or any(c in title for c in "|#\x1f") or not title.isprintable():
@@ -64,7 +74,7 @@ def catalog(title, limit):
     params = dict(action="query", format="json", formatversion=2, generator="images",
                   titles=title, redirects=1, gimlimit=50, prop="imageinfo",
                   iiprop="timestamp|url|extmetadata|mime",
-                  iiextmetadatafilter="LicenseShortName", iiurlwidth=960)
+                  iiextmetadatafilter="LicenseShortName|Artist", iiurlwidth=960)
     url = "https://en.wikipedia.org/w/api.php?" + urlencode(params)
     data = json.loads(fetch(url, 2_000_000))
     if "error" in data:
@@ -78,10 +88,12 @@ def catalog(title, limit):
         name = page["title"]
         if info.get("mime") != "image/jpeg" or not allowed(thumb) or not name.startswith("File:"):
             continue
+        notes = {key: field.get("value") for key, field in info.get("extmetadata", {}).items()}
         rows.append(dict(label=name, thumbnail=thumb,
                          source="https://commons.wikimedia.org/wiki/" + quote(name.replace(" ", "_"), safe=":"),
                          fileVersionAt=info.get("timestamp"),
-                         licenseHint=info.get("extmetadata", {}).get("LicenseShortName", {}).get("value")))
+                         authorHint=plain(str(notes.get("Artist") or "")) or None,
+                         licenseHint=notes.get("LicenseShortName")))
     if not rows:
         raise ValueError("No usable shared JPEGs in the first 50 images. Check the article title")
     terms = set(re.findall(r"\w+", title.casefold()))

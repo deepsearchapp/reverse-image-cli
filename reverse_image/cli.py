@@ -84,6 +84,7 @@ def human(report):
                   f" | detail {row['detail']}" + (" | mirrored" if row["mirrored"] else ""))
         if "source" in row:
             print(" ", row["source"], "| file version", ascii(row["fileVersionAt"]))
+            print("  author", ascii(row["authorHint"]), "| license", ascii(row["licenseHint"]))
     for error in report.get("failures", []):
         print(f"Skipped {ascii(error['label'])}: {error['error']}", file=sys.stderr)
     if "error" in report:

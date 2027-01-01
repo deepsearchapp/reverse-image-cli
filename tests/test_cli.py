@@ -301,11 +301,12 @@ class Cases(TestCase):
                 self.call("landmark", title, code=2)
             network.assert_not_called()
 
-    def catalog_data(self):
+    def catalog_data(self, **notes):
         thumb = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a.jpg"
+        notes = {key: dict(value=value) for key, value in notes.items()}
         def page(name):
             return dict(title="File:" + name, imagerepository="shared",
-                        imageinfo=[dict(mime="image/jpeg", thumburl=thumb)])
+                        imageinfo=[dict(mime="image/jpeg", thumburl=thumb, extmetadata=notes)])
         return json.dumps(dict(query=dict(pages=[page("A.jpg"), page("Tower Bridge.jpg")]))).encode()
 
     def test_catalog_only(self):
@@ -315,6 +316,28 @@ class Cases(TestCase):
         self.assertTrue(report["moreAvailable"])
         self.assertEqual(report["references"][0]["source"],
                          "https://commons.wikimedia.org/wiki/File:Tower_Bridge.jpg")
+
+    def test_author(self):
+        for artist, author in [
+            ('<a href="//commons.wikimedia.org/wiki/User:Jjron" title="User:Jjron">jjron</a>', "jjron"),
+            ('Unknown author<span style="display: none;">Unknown author</span> (signed &quot;Poyet&quot;)',
+             'Unknown author (signed "Poyet")'),
+            ('<ul><li><a href="//commons.wikimedia.org/wiki/File:A.jpg">A.jpg</a>: Ann</li>\n<li>derivative work: Bo</li></ul>',
+             "A.jpg: Ann; derivative work: Bo"),
+            ('<div class="fn value">\n<p>Print made by: Louis Haghe\n</p>\n<dl><dd>After: Gaspard Fossati</dd></dl></div>',
+             "Print made by: Louis Haghe; After: Gaspard Fossati"),
+            ("Feel free to use this. " * 20, ("Feel free to use this. " * 20)[:199].rstrip() + "…"),
+            ("<br>", None),
+        ]:
+            with patch.object(commons, "fetch", return_value=self.catalog_data(Artist=artist, LicenseShortName="CC0")):
+                first = self.call("landmark", "Tower Bridge")["references"][0]
+            self.assertEqual((first["authorHint"], first["licenseHint"]), (author, "CC0"))
+        with patch.object(commons, "fetch", return_value=self.catalog_data()):
+            self.assertIsNone(self.call("landmark", "Tower Bridge")["references"][0]["authorHint"])
+        out = io.StringIO()
+        with patch.object(commons, "fetch", return_value=self.catalog_data(Artist="Zoë", LicenseShortName="CC0")), redirect_stdout(out):
+            cli.main(["landmark", "Tower Bridge"])
+        self.assertIn("\n  author 'Zo\\xeb' | license 'CC0'\n", out.getvalue())
 
     def test_requests_exclude_private_data(self):
         with patch.object(commons, "fetch", side_effect=[self.catalog_data(), self.files["west.png"]]) as net:

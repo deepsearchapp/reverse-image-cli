@@ -22,6 +22,8 @@ reverse-image demo --json
 
 On Windows use `py -m venv .venv` and `.venv\Scripts\Activate.ps1` in PowerShell. You can also install the wheel from [Releases](https://github.com/deepsearchapp/reverse-image-cli/releases/tag/v1.1.1) with pip. Use `python -m reverse_image` in place of `reverse-image` if needed.
 
+To give it to your agent as a skill, run `npx skills add deepsearchapp/reverse-image-cli` in your project.
+
 The demo draws two fictional harbor prints, cuts 504 × 420 pixels from one, resizes to 378 × 315 and saves the crop in memory as a JPEG. Both pictures have a lighthouse. Look for `west.png` with `visual_overlap` and `east.png` with `inconclusive`. Open lighthouse.png to inspect the outline. Use a fresh filename each time.
 
 ![lighthouse.png from the demo: the crop at left, and its outline on the full print at right](art/demo.jpg)
@@ -41,7 +43,7 @@ reverse-image landmark "Tower Bridge" --limit 3
 reverse-image landmark "Tower Bridge" --query clipping.jpg --limit 3 --json
 ```
 
-The first command lists public file pages. The second compares the photo locally with their thumbnails. Try saving a listed Commons photo, cropping a detailed section and using that as clipping.jpg. Check the returned file page, its version history, attribution, and license before reusing anything.
+The first command lists public file pages. The second compares the photo locally with their thumbnails. Try saving a listed Commons photo, cropping a detailed section and using that as clipping.jpg. The author and license come from the file page. Check that page and its version history before reusing anything.
 
 Use an English Wikipedia article title. The CLI asks the English Wikipedia API for up to 50 images on that page, keeps shared Commons JPEGs and prioritizes filenames containing words from the title. It selects at most 5 by default (1–10). Articles may contain unrelated illustrations. Redirects, missing articles, network outages, rate limits and changes to the selection can affect results. Respect Wikimedia limits and stop on throttling.
 
@@ -53,7 +55,7 @@ Only this command uses the network at runtime. Wikimedia receives the title, pub
 - `visual_overlap` means features align and grayscale pixels agree. Check the outline yourself. Different shots of a static scene can align, and so can two items with the same printed picture, map or template.
 - `inconclusive` leaves the question open. Small patches, flat graphics, heavy edits and different camera angles can defeat alignment.
 
-This searches a bounded set of references. It cannot infer an unknown landmark, identify a person, search the whole web, or establish who created a picture, where it was taken or which copy came first. The Commons timestamp is for a file version. A license hint needs review on the file page.
+This searches a bounded set of references. It cannot infer an unknown landmark, identify a person, search the whole web, or establish who created a picture, where it was taken or which copy came first. The Commons timestamp is for a file version. Author and license hints need review on the file page.
 
 ### Method and JSON contract
 
@@ -69,7 +71,7 @@ Append `--json` to any command. Schema version 1 returns one object on stdout.
 | `overlap`, `correlation`, `detail` | Shared fraction of query, grayscale agreement, and fraction of the detailed parts that agree. Zero overlap and null for the others if alignment was skipped. Equal bytes short-circuit with all set to one. |
 | `mirrored` | Whether the query matches after flipping it left to right. |
 | `footprint` | Projected corners of the query, flipped first if `mirrored`, clockwise from top left in reference width/height units, possibly outside 0–1. Null for inconclusive. |
-| `references[]` | Catalog mode only. Source file link, thumbnail, fileVersionAt and licenseHint also accompany live comparison rows. |
+| `references[]` | Catalog mode only. Source file link, thumbnail, fileVersionAt, authorHint and licenseHint also accompany live comparison rows. The author is plain text of up to 200 characters, or null if the file page doesn't give one. It can name several people, such as an artist and a photographer. |
 | `failures[]`, `proofWritten` | Skipped references with the reason, and whether a new comparison PNG was written. If it could not be written, `status` is error and `results` are still included. Check status before using any output. |
 
 ## Development
