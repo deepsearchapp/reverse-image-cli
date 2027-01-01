@@ -37,7 +37,11 @@ def decode(data):
             # Phones and drones store a preview or depth map after the photo (MPO). It isn't animation.
             if src.format != "MPO" and getattr(src, "is_animated", False):
                 raise ValueError("Only static images are supported")
-            image = ImageOps.exif_transpose(src)
+            src.load()
+            try:
+                image = ImageOps.exif_transpose(src)
+            except Exception:  # Only the orientation is unreadable. The pixels have loaded.
+                image = src.copy()
             if image.mode.startswith("I"):
                 # Pillow would clip 16-bit grayscale to white. Fit the values in use to 8 bits.
                 values = np.asarray(image, dtype=np.float32)

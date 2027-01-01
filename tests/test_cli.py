@@ -195,6 +195,19 @@ class Cases(TestCase):
             scan = Photo(demo.encode(Image.fromarray(self.west.gray.astype("uint16") * scale)))
             self.assertEqual(compare(self.query, scan)["verdict"], "visual_overlap")
 
+    def test_damaged_exif(self):
+        picture = Image.open(io.BytesIO(self.files["west.png"]))
+        for fmt in ("PNG", "WEBP"):
+            for exif in (bytes(64), b"MM\0*"):
+                buffer = io.BytesIO()
+                picture.save(buffer, fmt, exif=exif, lossless=True)
+                photo = Photo(buffer.getvalue())
+                self.assertEqual(photo.original, [960, 640])
+                self.assertEqual(compare(self.query, photo)["verdict"], "visual_overlap")
+        broken = buffer.getvalue()[:-2000]
+        with self.assertRaisesRegex(ValueError, "damaged or incomplete"):
+            Photo(broken)
+
     def test_skipped_references_say_why(self):
         moving = io.BytesIO()
         Image.new("RGB", (64, 64)).save(moving, format="WEBP", save_all=True, append_images=[Image.new("RGB", (64, 64), "red")])
