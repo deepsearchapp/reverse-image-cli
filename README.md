@@ -11,7 +11,7 @@ Free to run. No API keys. The query image stays local.
 Use Python 3.10+ with pip and Git. Installation downloads the image libraries. The demo itself works offline.
 
 ```sh
-git clone --depth 1 --branch v1.1.0 https://github.com/deepsearchapp/reverse-image-cli.git
+git clone --depth 1 --branch v1.1.1 https://github.com/deepsearchapp/reverse-image-cli.git
 cd reverse-image-cli
 python3 -m venv .venv
 . .venv/bin/activate
@@ -20,7 +20,7 @@ reverse-image demo --proof lighthouse.png
 reverse-image demo --json
 ```
 
-On Windows use `py -m venv .venv` and `.venv\Scripts\Activate.ps1` in PowerShell. You can also install the wheel from [Releases](https://github.com/deepsearchapp/reverse-image-cli/releases/tag/v1.1.0) with pip. Use `python -m reverse_image` in place of `reverse-image` if needed.
+On Windows use `py -m venv .venv` and `.venv\Scripts\Activate.ps1` in PowerShell. You can also install the wheel from [Releases](https://github.com/deepsearchapp/reverse-image-cli/releases/tag/v1.1.1) with pip. Use `python -m reverse_image` in place of `reverse-image` if needed.
 
 The demo draws two fictional harbor prints, cuts 504 × 420 pixels from one, resizes to 378 × 315 and saves the crop in memory as a JPEG. Both pictures have a lighthouse. Look for `west.png` with `visual_overlap` and `east.png` with `inconclusive`. Open lighthouse.png to inspect the outline. Use a fresh filename each time.
 
