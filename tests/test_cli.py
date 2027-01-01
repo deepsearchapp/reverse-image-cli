@@ -1,10 +1,12 @@
 import io
 import json
-from contextlib import redirect_stdout
+import sys
+import time
+from contextlib import redirect_stdout, suppress
 from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase
+from unittest import TestCase, skipIf
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
@@ -177,6 +179,16 @@ class Cases(TestCase):
         Photo(demo.encode(Image.new("L", (5712, 4284))))  # A 24 MP phone
         with self.assertRaises(ValueError):
             Photo(demo.encode(Image.new("L", (5001, 5000))))
+
+    @skipIf(sys.version_info < (3, 11), "Pillow 13 has the fix and needs Python 3.11")
+    def test_oversized_metadata(self):
+        exif = b"Exif\0\0" * 400_000
+        buffer = io.BytesIO()
+        Image.open(io.BytesIO(self.files["west.png"])).save(buffer, "PNG", exif=exif)
+        start = time.monotonic()
+        with suppress(ValueError):  # It may be refused, but not after minutes
+            Photo(buffer.getvalue())
+        self.assertLess(time.monotonic() - start, 5)
 
     def test_sixteen_bit_scan(self):
         for scale in (257, 16):  # The full range, and 12-bit values in a 16-bit file
