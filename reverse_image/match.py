@@ -189,16 +189,18 @@ def fit(query, ref, src, dst, perspective):
     detail = matching_detail(query, ref, matrix, zoom ** 0.5)
     result.update(detail=round(detail, 4))
     if detail >= 0.8:
-        result.update(verdict="visual_overlap",
-                      footprint=(box[:, :2] / box[:, 2:] / ref.rgb.size).round(5).tolist())
+        corners = box[:, :2] / box[:, 2:]
+        shown = cv2.fillConvexPoly(np.zeros_like(ref.gray), corners.round().astype(np.int32), 1)
+        result.update(verdict="visual_overlap", referenceShare=round(float(shown.mean()), 4),
+                      footprint=(corners / ref.rgb.size).round(5).tolist())
     return result
 
 
 def compare(query, ref):
     result = dict(verdict="inconclusive", inliers=0, pairs=0, correlation=None,
-                  footprint=None, coverage=0, overlap=0, detail=None, mirrored=False)
+                  footprint=None, referenceShare=None, coverage=0, overlap=0, detail=None, mirrored=False)
     if query.digest == ref.digest:
-        return dict(result, verdict="identical_bytes", correlation=1, overlap=1, detail=1,
+        return dict(result, verdict="identical_bytes", correlation=1, overlap=1, detail=1, referenceShare=1,
                     footprint=[[0, 0], [1, 0], [1, 1], [0, 1]])
     attempts = []
     for mirrored in (False, True):

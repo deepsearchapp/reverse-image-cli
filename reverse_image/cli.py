@@ -82,6 +82,9 @@ def human(report):
         if "pairs" in row:
             print(f"  {row['inliers']}/{row['pairs']} aligned points | correlation {row['correlation']}"
                   f" | detail {row['detail']}" + (" | mirrored" if row["mirrored"] else ""))
+            share = row["referenceShare"]
+            if share is not None:
+                print("  The query shows", f"{share:.0%}" if share >= 0.01 else "less than 1%", "of this picture")
         if "source" in row:
             print(" ", row["source"], "| file version", ascii(row["fileVersionAt"]))
             print("  author", ascii(row["authorHint"]), "| license", ascii(row["licenseHint"]))
