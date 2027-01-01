@@ -328,6 +328,9 @@ class Cases(TestCase):
              "Print made by: Louis Haghe; After: Gaspard Fossati"),
             ("Feel free to use this. " * 20, ("Feel free to use this. " * 20)[:199].rstrip() + "…"),
             ("<br>", None),
+            # Neither may take longer because of its length.
+            ("<a style='display: none'>" * 50000, None),
+            ("<" + "a" * 1000 + "display: none" * 1000, None),
         ]:
             with patch.object(commons, "fetch", return_value=self.catalog_data(Artist=artist, LicenseShortName="CC0")):
                 first = self.call("landmark", "Tower Bridge")["references"][0]

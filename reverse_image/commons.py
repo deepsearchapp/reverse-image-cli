@@ -60,9 +60,10 @@ def thumbnail(url):
 
 def plain(value, limit=200):
     """The visible text of a field that Commons writes in HTML. Lines and list entries are joined with semicolons."""
-    value = re.sub(r"<(\w+)[^<>]*display:\s*none[^<>]*>.*?</\1>", "", re.sub(r"\s+", " ", value), flags=re.I)
+    value = re.sub(r"\s+", " ", value[:20_000])
+    value = re.sub(r"<(\w+)\b[^<>]*display:\s*none[^<>]*>.*?</\1>", "", value, flags=re.I)
     value = re.sub(r"<(?:br|/li|/p|/div|/tr|/dd)\b[^<>]*>", "\n", value, flags=re.I)
-    parts = [" ".join(unescape(part).split()) for part in re.sub(r"<[^<>]*>", "", value).split("\n")]
+    parts = [" ".join(unescape(part).split()) for part in re.sub(r"<[^<>]*>?", "", value).split("\n")]
     text = "; ".join(filter(None, parts))
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
