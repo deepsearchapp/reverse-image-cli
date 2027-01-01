@@ -11,7 +11,7 @@ Free to run. No API keys. The query image stays local.
 Use Python 3.10+ with pip and Git. Installation downloads the image libraries. The demo itself works offline.
 
 ```sh
-git clone --depth 1 --branch v1.2.0 https://github.com/deepsearchapp/reverse-image-cli.git
+git clone --depth 1 --branch v1.3.0 https://github.com/deepsearchapp/reverse-image-cli.git
 cd reverse-image-cli
 python3 -m venv .venv
 . .venv/bin/activate
@@ -20,7 +20,7 @@ reverse-image demo --proof lighthouse.png
 reverse-image demo --json
 ```
 
-On Windows use `py -m venv .venv` and `.venv\Scripts\Activate.ps1` in PowerShell. You can also install the wheel from [Releases](https://github.com/deepsearchapp/reverse-image-cli/releases/tag/v1.2.0) with pip. Use `python -m reverse_image` in place of `reverse-image` if needed.
+On Windows use `py -m venv .venv` and `.venv\Scripts\Activate.ps1` in PowerShell. You can also install the wheel from [Releases](https://github.com/deepsearchapp/reverse-image-cli/releases/tag/v1.3.0) with pip. Use `python -m reverse_image` in place of `reverse-image` if needed.
 
 To give it to your agent as a skill, run `npx skills add deepsearchapp/reverse-image-cli` in your project.
 
