@@ -60,13 +60,28 @@ class Cases(TestCase):
         for pair, expected in zip(rows[0]["footprint"], [(167,61), (671,61), (671,481), (167,481)]):
             for n, value, scale in zip(pair, expected, (960,640)):
                 self.assertAlmostEqual(n * scale, value, delta=3)
+        self.assertAlmostEqual(rows[0]["referenceShare"], 504 * 420 / (960 * 640), delta=0.01)
+        self.assertIsNone(rows[1]["referenceShare"])
+
+    def test_report_says_how_much_of_the_reference_shows(self):
+        # A screenshot can contain the whole reference, and a crop only a small part of it.
+        page = Image.new("RGB", (1400, 1000), "white")
+        page.paste(self.west.rgb, (200, 180))
+        whole = compare(Photo(demo.encode(page)), self.west)
+        self.assertGreater(whole["referenceShare"], 0.98)
+        rows = [dict(whole, label="a", referenceShare=share) for share in (whole["referenceShare"], 0.3445, 0.004, None)]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            cli.human(dict(results=rows, status="complete"))
+        shown = [line.split("shows ")[1] for line in out.getvalue().splitlines() if "shows" in line]
+        self.assertEqual(shown, ["100% of this picture", "34% of this picture", "less than 1% of this picture"])
 
     def test_duplicate_ranks_first(self):
         other = self.root / "ref.png"
         other.write_bytes(self.files["west.png"])
         rows = self.call("compare", self.path, other, self.path)["results"]
         self.assertEqual(rows[0]["verdict"], "identical_bytes")
-        self.assertEqual(rows[0]["index"], 1)
+        self.assertEqual((rows[0]["index"], rows[0]["referenceShare"]), (1, 1))
 
     def test_rotation(self):
         rotated = self.query.rgb.transpose(Image.Transpose.ROTATE_90)

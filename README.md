@@ -69,6 +69,7 @@ Append `--json` to any command. Schema version 1 returns one object on stdout.
 | `query`, `results[]` | Full SHA-256, oriented size and analysis size in width × height. Results rank equal bytes first, then visual overlap, then inconclusive, breaking ties by inlier count. Local index is zero-based in argument order. |
 | `pairs`, `inliers`, `coverage` | Mutual pairs, geometrically consistent pairs, and fraction of query spanned. Zero when skipped. |
 | `overlap`, `correlation`, `detail` | Shared fraction of query, grayscale agreement, and fraction of the detailed parts that agree. Zero overlap and null for the others if alignment was skipped. Equal bytes short-circuit with all set to one. |
+| `referenceShare` | Fraction of the reference that the query shows, such as 0.45 for a crop of a bit less than half a photo. Null for inconclusive. |
 | `mirrored` | Whether the query matches after flipping it left to right. |
 | `footprint` | Projected corners of the query, flipped first if `mirrored`, clockwise from top left in reference width/height units, possibly outside 0–1. Null for inconclusive. |
 | `references[]` | Catalog mode only. Source file link, thumbnail, fileVersionAt, authorHint and licenseHint also accompany live comparison rows. The author is plain text of up to 200 characters, or null if the file page doesn't give one. It can name several people, such as an artist and a photographer. |
