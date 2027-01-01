@@ -9,7 +9,7 @@ from urllib.request import build_opener, Request, HTTPRedirectHandler
 
 from .match import MAX_BYTES
 
-AGENT = "ReverseImageCLI/1.0 (https://github.com/deepsearchapp/reverse-image-cli)"
+AGENT = "ReverseImageCLI/1.1 (https://github.com/deepsearchapp/reverse-image-cli)"
 
 
 class NoRedirect(HTTPRedirectHandler):
