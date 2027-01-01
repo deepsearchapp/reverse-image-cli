@@ -295,6 +295,13 @@ class Cases(TestCase):
             with patch.object(commons, "fetch", return_value=data):
                 self.call("landmark", "Nowhere", code=2)
 
+    def test_wikipedia_says_why(self):
+        for error, why in [(dict(code="ratelimited", info="Please wait\x1b[2J."), "Please wait\x1b[2J."),
+                           (dict(code="readonly"), "readonly"), ({}, "no reason given")]:
+            with patch.object(commons, "fetch", return_value=json.dumps(dict(error=error)).encode()):
+                report = self.call("landmark", "Tower Bridge", code=2)
+            self.assertEqual(report["error"], "Wikipedia could not answer: " + why)
+
     def test_title_guard(self):
         with patch.object(commons, "fetch") as network:
             for title in ["A|B", "  ", "A\nB"]:

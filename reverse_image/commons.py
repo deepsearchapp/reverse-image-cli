@@ -79,7 +79,10 @@ def catalog(title, limit):
     url = "https://en.wikipedia.org/w/api.php?" + urlencode(params)
     data = json.loads(fetch(url, 2_000_000))
     if "error" in data:
-        raise ValueError("Wikipedia API error")
+        # Wikipedia reports a failure, such as a server that is busy, with HTTP 200.
+        error = data["error"]
+        why = str(error.get("info") or error.get("code") or "no reason given")
+        raise ValueError(f"Wikipedia could not answer: {why[:200]}")
     rows = []
     for page in data.get("query", {}).get("pages", []):
         if page.get("imagerepository") != "shared" or not page.get("imageinfo"):
