@@ -45,7 +45,7 @@ The first command lists public file pages. The second compares the photo locally
 
 Use an English Wikipedia article title. The CLI asks the English Wikipedia API for up to 50 images on that page, keeps shared Commons JPEGs and prioritizes filenames containing words from the title. It selects at most 5 by default (1–10). Articles may contain unrelated illustrations. Redirects, missing articles, network outages, rate limits and changes to the selection can affect results. Respect Wikimedia limits and stop on throttling.
 
-Only this command uses the network at runtime. Wikimedia receives the title, public thumbnail requests if comparing, IP address and normal request headers. The CLI sends no query file, filename, digest, features or metadata. It keeps no media cache. The report can expose reference filenames, hashes and research interests. A proof PNG contains visible copies of both images. Review these before sharing.
+Only this command uses the network at runtime. Wikimedia receives the title, public thumbnail requests if comparing, IP address and normal request headers. The CLI sends no query file, filename, digest, features or metadata. It keeps no media cache. A proxy in `HTTPS_PROXY` is used automatically. If your network or cloud session only allows certain sites, allow `en.wikipedia.org`, and for comparisons also `thumb.wikimedia.org` and `upload.wikimedia.org`. The report can expose reference filenames, hashes and research interests. A proof PNG contains visible copies of both images. Review these before sharing.
 
 ## Read the evidence
 
